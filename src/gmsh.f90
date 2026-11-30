@@ -3741,14 +3741,14 @@ module gmsh
   !! direct high-order mesh optimizer, "HighOrderElastic" for high-order elastic
   !! smoother, "HighOrderFastCurving" for fast curving algorithm, "Laplace2D"
   !! for Laplace smoothing, "Relocate2D" and "Relocate3D" for node relocation,
-  !! "QuadQuasiStructured" for quad mesh optimization, "UntangleMeshGeometry"
-  !! for untangling, "HXT" for tetrahedral optimisation). The methods other than
-  !! the high-order ones optimize the first order mesh: the high-order elements
-  !! are then recreated, and optimized according to the `Mesh.HighOrderOptimize'
-  !! option. If `force' is set apply the optimization also to discrete entities.
-  !! If `dimTags' (given as a vector of (dim, tag) pairs) is given, only apply
-  !! the optimizer to the given entities. For HXT optimizer, the `quality'
-  !! argument should be specified
+  !! "OptimizeQuads" for the optimization of quadrangular surface meshes,
+  !! "UntangleMeshGeometry" for untangling, "HXT" for tetrahedral optimisation).
+  !! The methods other than the high-order ones optimize the first order mesh:
+  !! the high-order elements are then recreated, and optimized according to the
+  !! `Mesh.HighOrderOptimize' option. If `force' is set apply the optimization
+  !! also to discrete entities. If `dimTags' (given as a vector of (dim, tag)
+  !! pairs) is given, only apply the optimizer to the given entities. For HXT
+  !! optimizer, the `quality' argument should be specified
   subroutine gmshModelMeshOptimize(method, &
                                    force, &
                                    niter, &
@@ -7437,7 +7437,10 @@ module gmsh
   !> Set a transfinite meshing constraint on the curve `tag', with `numNodes'
   !! nodes distributed according to `meshType' and `coef'. Currently supported
   !! types are "Progression" (geometrical progression with power `coef'), "Bump"
-  !! (refinement toward both extremities of the curve) and "Beta" (beta law).
+  !! (refinement toward both extremities of the curve), "Beta" (beta law), and
+  !! "ProgressionSize", "BumpSize" and "BetaSize" (the same laws, with `coef'
+  !! the size of the first element, or of the elements at both extremities for
+  !! "BumpSize"). A negative `coef' reverses the direction of the curve.
   subroutine gmshModelMeshSetTransfiniteCurve(tag, &
                                               numNodes, &
                                               meshType, &
@@ -10651,8 +10654,11 @@ module gmsh
   !> Set a transfinite meshing constraint on the curve `tag' in the built-in CAD
   !! kernel representation, with `numNodes' nodes distributed according to
   !! `meshType' and `coef'. Currently supported types are "Progression"
-  !! (geometrical progression with power `coef') and "Bump" (refinement toward
-  !! both extremities of the curve).
+  !! (geometrical progression with power `coef'), "Bump" (refinement toward both
+  !! extremities of the curve), "Beta" (beta law), and "ProgressionSize",
+  !! "BumpSize" and "BetaSize" (the same laws, with `coef' the size of the first
+  !! element, or of the elements at both extremities for "BumpSize"). A negative
+  !! `coef' reverses the direction of the curve.
   subroutine gmshModelGeoMeshSetTransfiniteCurve(tag, &
                                                  nPoints, &
                                                  meshType, &
