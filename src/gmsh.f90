@@ -170,6 +170,8 @@ module gmsh
     contains
     procedure, nopass :: draw => &
         gmshGraphicsDraw
+    procedure, nopass :: drawInCurrentContext => &
+        gmshGraphicsDrawInCurrentContext
   end type gmsh_graphics_t
 
   type, public :: gmsh_plugin_t
@@ -287,6 +289,8 @@ module gmsh
         gmshModelDiscreteRemove
     procedure, nopass :: synchronize => &
         gmshModelDiscreteSynchronize
+    procedure, nopass :: isSynchronized => &
+        gmshModelDiscreteIsSynchronized
   end type gmsh_model_discrete_t
 
   type, public :: gmsh_model_occ_mesh_t
@@ -362,6 +366,8 @@ module gmsh
         gmshModelOccExtrude
     procedure, nopass :: revolve => &
         gmshModelOccRevolve
+    procedure, nopass :: offset => &
+        gmshModelOccOffset
     procedure, nopass :: addPipe => &
         gmshModelOccAddPipe
     procedure, nopass :: fillet => &
@@ -436,6 +442,8 @@ module gmsh
         gmshModelOccSetMaxTag
     procedure, nopass :: synchronize => &
         gmshModelOccSynchronize
+    procedure, nopass :: isSynchronized => &
+        gmshModelOccIsSynchronized
   end type gmsh_model_occ_t
 
   type, public :: gmsh_model_geo_mesh_t
@@ -535,6 +543,8 @@ module gmsh
         gmshModelGeoRemovePhysicalGroups
     procedure, nopass :: synchronize => &
         gmshModelGeoSynchronize
+    procedure, nopass :: isSynchronized => &
+        gmshModelGeoIsSynchronized
   end type gmsh_model_geo_t
 
   type, public :: gmsh_model_mesh_field_t
@@ -10663,6 +10673,24 @@ module gmsh
     call C_API(ierr_=ierr)
   end subroutine gmshModelGeoSynchronize
 
+  !> Check if the built-in CAD representation is synchronized with the current
+  !! Gmsh model, i.e. if it has not been modified since the last call to
+  !! `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+  !! `synchronize' is needed for the model to reflect the latest changes.
+  function gmshModelGeoIsSynchronized(ierr)
+    interface
+    function C_API(ierr_) &
+      bind(C, name="gmshModelGeoIsSynchronized")
+      use, intrinsic :: iso_c_binding
+      integer(c_int) :: C_API
+      integer(c_int), intent(out), optional :: ierr_
+    end function C_API
+    end interface
+    integer(c_int) :: gmshModelGeoIsSynchronized
+    integer(c_int), intent(out), optional :: ierr
+    gmshModelGeoIsSynchronized = C_API(ierr_=ierr)
+  end function gmshModelGeoIsSynchronized
+
   !> Set a mesh size constraint on the entities `dimTags' (given as a vector of
   !! (dim, tag) pairs) in the built-in CAD kernel representation. Currently only
   !! entities of dimension 0 (points) are handled.
@@ -12762,6 +12790,75 @@ module gmsh
       api_outDimTags_n_)
   end subroutine gmshModelOccRevolve
 
+  !> Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
+  !! the OpenCASCADE CAD representation along their normal, by `thickness',
+  !! creating one volume for each surface (the volumes of surfaces sharing a
+  !! curve share the surface of the curve). Return the offset entities in
+  !! `outDimTags', as for `extrude': for each surface, the offset surface, the
+  !! volume and the lateral surfaces (if `Geometry.ExtrudeReturnLateralEntities'
+  !! is set). If the `numElements' vector is not empty, also extrude the mesh:
+  !! the entries in `numElements' give the number of elements in each layer. If
+  !! the `height' vector is not empty, it provides the (cumulative) height of
+  !! the different layers, normalized to 1. If `recombine' is set, recombine the
+  !! mesh in the layers.
+  subroutine gmshModelOccOffset(dimTags, &
+                                thickness, &
+                                outDimTags, &
+                                numElements, &
+                                heights, &
+                                recombine, &
+                                ierr)
+    interface
+    subroutine C_API(api_dimTags_, &
+                     api_dimTags_n_, &
+                     thickness, &
+                     api_outDimTags_, &
+                     api_outDimTags_n_, &
+                     api_numElements_, &
+                     api_numElements_n_, &
+                     api_heights_, &
+                     api_heights_n_, &
+                     recombine, &
+                     ierr_) &
+      bind(C, name="gmshModelOccOffset")
+      use, intrinsic :: iso_c_binding
+      integer(c_int), dimension(*) :: api_dimTags_
+      integer(c_size_t), value, intent(in) :: api_dimTags_n_
+      real(c_double), value, intent(in) :: thickness
+      type(c_ptr), intent(out) :: api_outDimTags_
+      integer(c_size_t), intent(out) :: api_outDimTags_n_
+      integer(c_int), dimension(*), optional :: api_numElements_
+      integer(c_size_t), value, intent(in) :: api_numElements_n_
+      real(c_double), dimension(*), optional :: api_heights_
+      integer(c_size_t), value, intent(in) :: api_heights_n_
+      integer(c_int), value, intent(in) :: recombine
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    integer(c_int), dimension(:,:), intent(in) :: dimTags
+    real(c_double), intent(in) :: thickness
+    integer(c_int), dimension(:,:), allocatable, intent(out) :: outDimTags
+    integer(c_int), dimension(:), intent(in), optional :: numElements
+    real(c_double), dimension(:), intent(in), optional :: heights
+    logical, intent(in), optional :: recombine
+    integer(c_int), intent(out), optional :: ierr
+    type(c_ptr) :: api_outDimTags_
+    integer(c_size_t) :: api_outDimTags_n_
+    call C_API(api_dimTags_=dimTags, &
+         api_dimTags_n_=size_gmsh_pair(dimTags), &
+         thickness=real(thickness, c_double), &
+         api_outDimTags_=api_outDimTags_, &
+         api_outDimTags_n_=api_outDimTags_n_, &
+         api_numElements_=numElements, &
+         api_numElements_n_=size_gmsh_int(numElements), &
+         api_heights_=heights, &
+         api_heights_n_=size_gmsh_double(heights), &
+         recombine=optval_c_bool(.false., recombine), &
+         ierr_=ierr)
+    outDimTags = ovectorpair_(api_outDimTags_, &
+      api_outDimTags_n_)
+  end subroutine gmshModelOccOffset
+
   !> Add a pipe in the OpenCASCADE CAD representation, by extruding the entities
   !! `dimTags' (given as a vector of (dim, tag) pairs) along the wire `wireTag'.
   !! The type of sweep can be specified with `trihedron' (possible values:
@@ -12772,11 +12869,20 @@ module gmsh
   !! `extrude': for each entity, the entity at the end of the wire, the swept
   !! entity and the lateral entities (if `Geometry.ExtrudeReturnLateralEntities'
   !! is set). For a curve or a point along a wire of several curves, only the
-  !! swept entities are returned.
+  !! swept entities are returned. If the `numElements' vector is not empty, also
+  !! extrude the mesh: the entries in `numElements' give the number of elements
+  !! in each layer, the layers being measured along the length of the wire. If
+  !! the `height' vector is not empty, it provides the (cumulative) height of
+  !! the different layers, normalized to 1. If `recombine' is set, recombine the
+  !! mesh in the layers. The mesh can only be extruded if the profile is at the
+  !! start of the wire.
   subroutine gmshModelOccAddPipe(dimTags, &
                                  wireTag, &
                                  outDimTags, &
                                  trihedron, &
+                                 numElements, &
+                                 heights, &
+                                 recombine, &
                                  ierr)
     interface
     subroutine C_API(api_dimTags_, &
@@ -12785,6 +12891,11 @@ module gmsh
                      api_outDimTags_, &
                      api_outDimTags_n_, &
                      trihedron, &
+                     api_numElements_, &
+                     api_numElements_n_, &
+                     api_heights_, &
+                     api_heights_n_, &
+                     recombine, &
                      ierr_) &
       bind(C, name="gmshModelOccAddPipe")
       use, intrinsic :: iso_c_binding
@@ -12794,6 +12905,11 @@ module gmsh
       type(c_ptr), intent(out) :: api_outDimTags_
       integer(c_size_t), intent(out) :: api_outDimTags_n_
       character(len=1, kind=c_char), dimension(*), intent(in), optional :: trihedron
+      integer(c_int), dimension(*), optional :: api_numElements_
+      integer(c_size_t), value, intent(in) :: api_numElements_n_
+      real(c_double), dimension(*), optional :: api_heights_
+      integer(c_size_t), value, intent(in) :: api_heights_n_
+      integer(c_int), value, intent(in) :: recombine
       integer(c_int), intent(out), optional :: ierr_
     end subroutine C_API
     end interface
@@ -12801,6 +12917,9 @@ module gmsh
     integer, intent(in) :: wireTag
     integer(c_int), dimension(:,:), allocatable, intent(out) :: outDimTags
     character(len=*), intent(in), optional :: trihedron
+    integer(c_int), dimension(:), intent(in), optional :: numElements
+    real(c_double), dimension(:), intent(in), optional :: heights
+    logical, intent(in), optional :: recombine
     integer(c_int), intent(out), optional :: ierr
     type(c_ptr) :: api_outDimTags_
     integer(c_size_t) :: api_outDimTags_n_
@@ -12810,6 +12929,11 @@ module gmsh
          api_outDimTags_=api_outDimTags_, &
          api_outDimTags_n_=api_outDimTags_n_, &
          trihedron=istring_(optval_c_str("", trihedron)), &
+         api_numElements_=numElements, &
+         api_numElements_n_=size_gmsh_int(numElements), &
+         api_heights_=heights, &
+         api_heights_n_=size_gmsh_double(heights), &
+         recombine=optval_c_bool(.false., recombine), &
          ierr_=ierr)
     outDimTags = ovectorpair_(api_outDimTags_, &
       api_outDimTags_n_)
@@ -14559,6 +14683,24 @@ module gmsh
     call C_API(ierr_=ierr)
   end subroutine gmshModelOccSynchronize
 
+  !> Check if the OpenCASCADE CAD representation is synchronized with the
+  !! current Gmsh model, i.e. if it has not been modified since the last call to
+  !! `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+  !! `synchronize' is needed for the model to reflect the latest changes.
+  function gmshModelOccIsSynchronized(ierr)
+    interface
+    function C_API(ierr_) &
+      bind(C, name="gmshModelOccIsSynchronized")
+      use, intrinsic :: iso_c_binding
+      integer(c_int) :: C_API
+      integer(c_int), intent(out), optional :: ierr_
+    end function C_API
+    end interface
+    integer(c_int) :: gmshModelOccIsSynchronized
+    integer(c_int), intent(out), optional :: ierr
+    gmshModelOccIsSynchronized = C_API(ierr_=ierr)
+  end function gmshModelOccIsSynchronized
+
   !> Set a mesh size constraint on the entities `dimTags' (given as a vector of
   !! (dim, tag) pairs) in the OpenCASCADE CAD representation. Currently only
   !! entities of dimension 0 (points) are handled.
@@ -15511,6 +15653,24 @@ module gmsh
     integer(c_int), intent(out), optional :: ierr
     call C_API(ierr_=ierr)
   end subroutine gmshModelDiscreteSynchronize
+
+  !> Check if the discrete CAD representation is synchronized with the current
+  !! Gmsh model, i.e. if it has not been modified since the last call to
+  !! `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+  !! `synchronize' is needed for the model to reflect the latest changes.
+  function gmshModelDiscreteIsSynchronized(ierr)
+    interface
+    function C_API(ierr_) &
+      bind(C, name="gmshModelDiscreteIsSynchronized")
+      use, intrinsic :: iso_c_binding
+      integer(c_int) :: C_API
+      integer(c_int), intent(out), optional :: ierr_
+    end function C_API
+    end interface
+    integer(c_int) :: gmshModelDiscreteIsSynchronized
+    integer(c_int), intent(out), optional :: ierr
+    gmshModelDiscreteIsSynchronized = C_API(ierr_=ierr)
+  end function gmshModelDiscreteIsSynchronized
 
   !> Add a new post-processing view, with name `name'. If `tag' is positive use
   !! it (and remove the view with that tag if it already exists), otherwise
@@ -17011,6 +17171,44 @@ module gmsh
     integer(c_int), intent(out), optional :: ierr
     call C_API(ierr_=ierr)
   end subroutine gmshGraphicsDraw
+
+  !> Draw the scene in the OpenGL context that is current in the calling thread,
+  !! in its currently bound framebuffer, without the graphical user interface of
+  !! Gmsh: this allows to embed the Gmsh graphics in a window created by another
+  !! toolkit. `width' and `height' give the size of the picture in pixels, and
+  !! `scale' the number of pixels per unit of length of the interface (e.g. 2 on
+  !! high-resolution displays). The view is taken from the options (e.g.
+  !! "General.TrackballQuaternion0" or "General.ScaleX"). The context should be
+  !! an OpenGL 3.3 (or OpenGL ES 3.0) or later context for the default shader-
+  !! based rendering pipeline, or a compatibility context if "General.Shaders"
+  !! is set to 0. The OpenGL state of the context is modified. A single such
+  !! context can be drawn into at a time.
+  subroutine gmshGraphicsDrawInCurrentContext(width, &
+                                              height, &
+                                              scale, &
+                                              ierr)
+    interface
+    subroutine C_API(width, &
+                     height, &
+                     scale, &
+                     ierr_) &
+      bind(C, name="gmshGraphicsDrawInCurrentContext")
+      use, intrinsic :: iso_c_binding
+      integer(c_int), value, intent(in) :: width
+      integer(c_int), value, intent(in) :: height
+      real(c_double), value, intent(in) :: scale
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    integer, intent(in) :: width
+    integer, intent(in) :: height
+    real(c_double), intent(in), optional :: scale
+    integer(c_int), intent(out), optional :: ierr
+    call C_API(width=int(width, c_int), &
+         height=int(height, c_int), &
+         scale=optval_c_double(1., scale), &
+         ierr_=ierr)
+  end subroutine gmshGraphicsDrawInCurrentContext
 
   !> Create the FLTK graphical user interface. Can only be called in the main
   !! thread.
